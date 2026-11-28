@@ -425,6 +425,7 @@ jobs:
           set -euo pipefail
           cd "$HOME/windows-lab"
           echo "Windows Server 2025 QEMU VM is running; keep this job active to keep the VM alive."
+          
           while kill -0 "$(cat qemu.pid)" 2>/dev/null; do
             echo "[$(date -u '+%Y-%m-%d %H:%M:%S UTC')] VM is running."
             sleep 300
