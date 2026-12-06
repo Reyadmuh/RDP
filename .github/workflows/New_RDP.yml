@@ -32,34 +32,27 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
 
-          # Generate a strong temporary password without printing it to the job log.
-          $upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ'.ToCharArray()
-          $lower = 'abcdefghijkmnopqrstuvwxyz'.ToCharArray()
-          $digits = '23456789'.ToCharArray()
-          $symbols = '!@#$%*-_+'.ToCharArray()
-          $all = $upper + $lower + $digits + $symbols
-          $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-          function Get-RandomChar([char[]]$chars, $rng) {
-            $b = New-Object byte[] 4
-            $rng.GetBytes($b)
-            return $chars[[BitConverter]::ToUInt32($b, 0) % $chars.Length]
-          }
-          $chars = @(
-            (Get-RandomChar $upper $rng),
-            (Get-RandomChar $lower $rng),
-            (Get-RandomChar $digits $rng),
-            (Get-RandomChar $symbols $rng)
-          )
-          1..24 | ForEach-Object { $chars += Get-RandomChar $all $rng }
-          $password = -join ($chars | Sort-Object { Get-Random })
-          $rng.Dispose()
+          # Create the requested temporary local administrator account.
+          # This deliberately relaxes local password complexity for the requested test password.
+          $policyFile = Join-Path $env:TEMP 'rdp-local-security.inf'
+          $databaseFile = Join-Path $env:TEMP 'rdp-local-security.sdb'
+          secedit.exe /export /cfg $policyFile /areas SECURITYPOLICY | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Could not export local security policy.' }
+          $policy = Get-Content -Path $policyFile -Raw
+          $policy = $policy -replace '(?m)^PasswordComplexity\s*=\s*\d+\s*$', 'PasswordComplexity = 0'
+          $policy = $policy -replace '(?m)^MinimumPasswordLength\s*=\s*\d+\s*$', 'MinimumPasswordLength = 6'
+          Set-Content -Path $policyFile -Value $policy -Encoding Unicode
+          secedit.exe /configure /db $databaseFile /cfg $policyFile /areas SECURITYPOLICY /quiet
+          if ($LASTEXITCODE -ne 0) { throw 'Could not apply local password policy for the temporary test account.' }
 
-          $username = 'rdpuser'
+          $username = 'admin'
+          $password = '123456'
           $securePassword = ConvertTo-SecureString $password -AsPlainText -Force
           if (Get-LocalUser -Name $username -ErrorAction SilentlyContinue) {
             Remove-LocalUser -Name $username
           }
-          New-LocalUser -Name $username -Password $securePassword -FullName 'Temporary RDP User' -Description 'Temporary account for this GitHub Actions run' -PasswordNeverExpires -AccountNeverExpires | Out-Null
+          New-LocalUser -Name $username -Password $securePassword -FullName 'Temporary RDP Administrator' -Description 'Temporary administrator for this GitHub Actions run' -PasswordNeverExpires -AccountNeverExpires | Out-Null
+          Add-LocalGroupMember -Group 'Administrators' -Member $username
           Add-LocalGroupMember -Group 'Remote Desktop Users' -Member $username
 
           Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name 'fDenyTSConnections' -Value 0
@@ -70,7 +63,7 @@ jobs:
 
           "RDP_USERNAME=$username" >> $env:GITHUB_OUTPUT
           "RDP_PASSWORD=$password" >> $env:GITHUB_OUTPUT
-          "RDP user created and Remote Desktop enabled." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "Temporary local administrator account created and Remote Desktop enabled." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       - name: Connect this Windows runner to Tailscale
         uses: tailscale/github-action@v4
