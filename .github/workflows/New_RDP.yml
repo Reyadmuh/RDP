@@ -51,7 +51,7 @@ jobs:
           if (Get-LocalUser -Name $username -ErrorAction SilentlyContinue) {
             Remove-LocalUser -Name $username
           }
-          New-LocalUser -Name $username -Password $securePassword -FullName 'Temporary RDP Administrator' -Description 'Temporary administrator for this GitHub Actions run' -PasswordNeverExpires -AccountNeverExpires | Out-Null
+          New-LocalUser -Name $username -Password $securePassword -FullName 'Temporary RDP Administrator' -Description 'Temporary GitHub Actions RDP admin' -PasswordNeverExpires -AccountNeverExpires | Out-Null
           Add-LocalGroupMember -Group 'Administrators' -Member $username
           Add-LocalGroupMember -Group 'Remote Desktop Users' -Member $username
 
