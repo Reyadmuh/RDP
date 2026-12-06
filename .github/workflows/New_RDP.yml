@@ -91,10 +91,10 @@ jobs:
           if (-not $ts) { throw 'Tailscale did not assign an IPv4 address to this runner.' }
 
           $rdpReady = $false
-          for ($i = 0; $i -lt 12; $i++) {
-            $service = Get-Service -Name TermService
-            $port = Test-NetConnection -ComputerName 127.0.0.1 -Port 3389 -WarningAction SilentlyContinue
-            if ($service.Status -eq 'Running' -and $port.TcpTestSucceeded) {
-              $rdpReady = $true
-              break
+          $attempt = 0
+          while (($attempt -lt 12) -and (-not $rdpReady)) {
+            $service = Get-Service -Name TermService -ErrorAction Stop
+            $portCheck = Test-NetConnection -ComputerName 127.0.0.1 -Port 3389 -WarningAction SilentlyContinue
+            $rdpReady = (($service.Status -eq 'Running') -and ($portCheck.TcpTestSucceeded -eq $true))
+            $attempt++
 
