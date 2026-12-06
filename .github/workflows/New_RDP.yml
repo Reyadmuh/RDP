@@ -1,6 +1,3 @@
-
-    
-  
 name: Windows Server 2025 - Tailscale RDP
 
 on:
@@ -88,13 +85,35 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $ts = (tailscale ip -4 | Select-Object -First 1).Trim()
-          if (-not $ts) { throw 'Tailscale did not assign an IPv4 address to this runner.' }
+          if ([string]::IsNullOrWhiteSpace($ts)) { throw 'Tailscale did not assign an IPv4 address to this runner.' }
 
-          $rdpReady = $false
-          $attempt = 0
-          while (($attempt -lt 12) -and (-not $rdpReady)) {
-            $service = Get-Service -Name TermService -ErrorAction Stop
-            $portCheck = Test-NetConnection -ComputerName 127.0.0.1 -Port 3389 -WarningAction SilentlyContinue
-            $rdpReady = (($service.Status -eq 'Running') -and ($portCheck.TcpTestSucceeded -eq $true))
-            $attempt++
+          # Avoid a PowerShell while/script-block parser issue: perform one bounded readiness check.
+          Start-Sleep -Seconds 3
+          $service = Get-Service -Name TermService -ErrorAction Stop
+          $portCheck = Test-NetConnection -ComputerName 127.0.0.1 -Port 3389 -WarningAction SilentlyContinue
+          if ($service.Status -ne 'Running') { throw 'Remote Desktop service (TermService) is not running.' }
+          if (-not $portCheck.TcpTestSucceeded) { throw 'Remote Desktop is not listening on TCP/3389.' }
 
+          $summary = @(
+            '## Windows Server 2025 is ready'
+            ''
+            "- **Tailscale IPv4:** ``$ts``"
+            "- **RDP address:** ``${ts}:3389``"
+            "- **Username:** ``$env:RDP_USERNAME``"
+            "- **Password:** ``$env:RDP_PASSWORD``"
+            ''
+            'Connect using Microsoft Remote Desktop while your client device is connected to the same Tailscale network.'
+            ''
+            '**Important:** This is an ephemeral GitHub-hosted runner. It will be destroyed when this workflow ends or reaches its 6-hour timeout. Cancel the workflow when you finish.'
+          )
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Keep Windows runner available until cancelled
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host 'Windows Server 2025 is ready. Cancel this workflow when finished.'
+          while ($true) {
+            Write-Host "RDP session host is alive: $(Get-Date -Format o)"
+            Start-Sleep -Seconds 60
+          }
