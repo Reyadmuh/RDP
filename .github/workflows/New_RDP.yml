@@ -106,7 +106,15 @@ jobs:
             ''
             '**Important:** This is an ephemeral GitHub-hosted runner. It will be destroyed when this workflow ends or reaches its 6-hour timeout. Cancel the workflow when you finish.'
           )
+          # Publish details in both the run Summary and this step's visible log.
           $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host ''
+          Write-Host '========== RDP CONNECTION DETAILS =========='
+          Write-Host "Tailscale IPv4 : $ts"
+          Write-Host "RDP address    : ${ts}:3389"
+          Write-Host "Username       : $env:RDP_USERNAME"
+          Write-Host "Password       : $env:RDP_PASSWORD"
+          Write-Host '============================================'
 
       - name: Keep Windows runner available until cancelled
         shell: pwsh
